@@ -368,7 +368,11 @@ md_result_t import_one_image(md_vk_importer_t* const importer,
     image_info.arrayLayers = 1U;
     image_info.samples = VK_SAMPLE_COUNT_1_BIT;
     image_info.tiling = VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT;
-    image_info.usage = importer->context.image_usage;
+    /* The producer's modifier must be importable for the usage negotiated by
+     * the consumer.  Direct Qt Quick sampling only needs SAMPLED; unconditionally
+     * adding TRANSFER_SRC filters out tiled render modifiers on drivers that do
+     * not expose transfer reads for those layouts. */
+    image_info.usage = importer->context.image_usage | VK_IMAGE_USAGE_SAMPLED_BIT;
     image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 

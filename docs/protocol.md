@@ -393,3 +393,27 @@ FD；帧 FD 所有权转移给生产者协议库，broker 向显示端转发等�
 
 `RETIRE_BUFFERS` 时，生产者停止提交该代际，等待本地 GPU 使用结束，销毁
 池并发送 `RETIRE_DONE`；对退役代际的新帧将被拒绝。
+
+## DMA-BUF 与同步语义
+
+DMA-BUF 是 Linux 内核提供的跨进程 buffer handle，不代表每次传输都由
+DMA 硬件完成。它允许另一个 GPU 通过 DRM modifier 导入同一组物理 backing
+storage；CPU 仍可以在驱动允许时 mmap 该 buffer，但这不是本协议的默认路径。
+
+memfd 或普通共享内存可以承载兼容性帧，但消费者的 GPU 通常仍须把共享内存
+重新上传到自己的图像，因此它不等价于 DMA-BUF 的跨进程 GPU 采样，也不能
+保留 modifier 和显式 acquire/release 同步语义。v1.2 因此继续使用 DMA-BUF；
+共享内存 transport 留给后续协议版本单独定义。
+
+Vulkan direct-sampling 先等待 acquire sync_file，再执行
+`VK_QUEUE_FAMILY_FOREIGN_EXT` 到消费者队列的 ownership barrier；Qt Quick
+完成采样后才执行反向 barrier 并 signal release syncobj。驱动不能直接采样
+某个已协商格式时，KDE adapter 保留同设备 relay/blit fallback，但该路径会
+产生额外 GPU copy，不能作为 direct 路径的默认假设。
+
+## 性能诊断
+
+默认不启用性能日志。设置环境变量 `MIRAGE_DISPLAY_DIAGNOSTICS=1` 后，Web
+渲染器记录捕获、CPU 格式转换、staging 写入、GPU copy 与提交计数；KDE Vulkan
+适配器记录 direct/blit 路径和帧数；视频渲染器记录直接渲染帧、槽位丢帧与传输
+字节数。诊断只用于测量，不改变池、FD 所有权或同步协议行为。

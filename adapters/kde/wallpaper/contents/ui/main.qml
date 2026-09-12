@@ -86,6 +86,8 @@ WallpaperItem {
                 value += " recalc=" + windowModel.debugRecomputeCount
                 value += "\nscreen=" + windowModel.debugScreen
                 value += "\nrows=" + windowModel.debugInfo
+                if (item.rendererDiagnostics.length > 0)
+                    value += "\nVulkan capabilities:\n" + item.rendererDiagnostics
                 if (item.lastError.length > 0) value += "\n" + item.lastError
                 return value
             }

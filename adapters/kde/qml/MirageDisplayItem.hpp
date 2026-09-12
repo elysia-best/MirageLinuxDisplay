@@ -65,6 +65,10 @@ class MirageDisplayItem : public QQuickItem {
     Q_PROPERTY(QColor clearColor READ clearColor NOTIFY clearColorChanged)
     Q_PROPERTY(RendererBackend rendererBackend READ rendererBackend NOTIFY rendererBackendChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    /* Read-only Vulkan capability text shown by the wallpaper diagnostics
+     * overlay; populated during render-thread initialization and delivered to
+     * QML through the queued signal path. */
+    Q_PROPERTY(QString rendererDiagnostics READ rendererDiagnostics NOTIFY rendererDiagnosticsChanged)
     Q_PROPERTY(qulonglong reconnectAttempts READ reconnectAttempts NOTIFY connectionDiagnosticsChanged)
     Q_PROPERTY(qulonglong socketInode READ socketInode NOTIFY connectionDiagnosticsChanged)
     Q_PROPERTY(qulonglong importedGeneration READ importedGeneration NOTIFY importedGenerationChanged)
@@ -144,6 +148,7 @@ public:
     RendererBackendPreference rendererBackendPreference() const { return m_rendererBackendPreference; }
     void setRendererBackendPreference(RendererBackendPreference value);
     QString lastError() const { return m_lastError; }
+    QString rendererDiagnostics() const { return m_rendererDiagnostics; }
     qulonglong reconnectAttempts() const { return m_reconnectAttempts; }
     qulonglong socketInode() const { return m_socketInode; }
     qulonglong importedGeneration() const {
@@ -165,6 +170,7 @@ signals:
     void rendererBackendChanged();
     void rendererBackendPreferenceChanged();
     void lastErrorChanged();
+    void rendererDiagnosticsChanged();
     void connectionDiagnosticsChanged();
     void importedGenerationChanged();
 
@@ -208,6 +214,11 @@ private:
     bool importPendingPool(const md_buffer_pool_t& pool);
     void releaseRenderPool();
     void releaseAfterRendering();
+    /* Records one explicit FOREIGN ownership barrier on Qt Quick's render
+     * queue.  The render thread owns the command objects and waits the fence
+     * before the protocol release syncobj is signalled. */
+    bool submitVulkanBarrier(uint32_t bufferIndex, bool acquire,
+                             VkSemaphore acquireSemaphore = VK_NULL_HANDLE);
     void closeConnection();
     bool refreshSocketIdentity();
     void handleConnectionFailure();
@@ -220,6 +231,7 @@ private:
     void forwardPointerEvent(const MiragePointerForwarder::Event& event);
     void setRendererBackend(RendererBackend backend);
     void setLastError(const QString& error);
+    void setRendererDiagnostics(const QString& diagnostics);
     void setImportedGeneration(uint64_t generation);
 
     QString m_socketPath;
@@ -245,6 +257,7 @@ private:
     std::atomic<RendererBackend> m_rendererBackend { BackendNone };
     RendererBackendPreference m_rendererBackendPreference = BackendPreferenceAuto;
     QString m_lastError;
+    QString m_rendererDiagnostics;
     std::atomic_uint32_t m_drmRenderMajor { 0 };
     std::atomic_uint32_t m_drmRenderMinor { 0 };
 
@@ -286,12 +299,21 @@ private:
     QVector<unsigned int> m_glTextures;
     QVector<QSGTexture*> m_qsgTextures;
     int m_currentBuffer = -1;
+    int m_activeVkBuffer = -1;
     int m_activeReleaseFd = -1;
 
 #ifdef MIRAGE_DISPLAY_QML_WITH_VULKAN
     md_vk_importer_t* m_vkImporter = nullptr;
     md_vk_blitter_t* m_vkBlitter = nullptr;
     VkDevice m_vkDevice = VK_NULL_HANDLE;
+    VkQueue m_vkQueue = VK_NULL_HANDLE;
+    VkCommandPool m_vkSyncCommandPool = VK_NULL_HANDLE;
+    VkCommandBuffer m_vkSyncCommandBuffer = VK_NULL_HANDLE;
+    VkFence m_vkSyncFence = VK_NULL_HANDLE;
+    bool m_vkDirectSampling = false;
+    bool m_vkDiagnostics = false;
+    uint64_t m_vkDirectFrames = 0;
+    uint64_t m_vkBlitFrames = 0;
     QVector<md_format_cap_t> m_vkFormats;
     std::array<uint8_t, VK_UUID_SIZE> m_vkDeviceUuid {};
     std::array<uint8_t, VK_UUID_SIZE> m_vkDriverUuid {};

@@ -64,6 +64,18 @@ static void test_invalid_context(void) {
                                      VK_IMAGE_LAYOUT_UNDEFINED, 0, 0,
                                      NULL, NULL) == MD_ERR_INVALID);
 
+    /* The Web staging path has the same invalid-argument and output-FD
+     * contract as image export; keep this check independent of a Vulkan device
+     * so callers cannot accidentally retain descriptors after a rejected copy. */
+    int buffer_copy_acquire = 0;
+    int buffer_copy_release = 0;
+    assert(md_vk_exporter_copy_buffer_frame(NULL, 0, VK_NULL_HANDLE, 0, 0,
+                                            &buffer_copy_acquire,
+                                            &buffer_copy_release) == MD_ERR_INVALID);
+    assert(buffer_copy_acquire == -1 && buffer_copy_release == -1);
+    assert(md_vk_exporter_copy_buffer_frame(NULL, 0, VK_NULL_HANDLE, 0, 0,
+                                            NULL, NULL) == MD_ERR_INVALID);
+
     int export_acquire = 0;
     int export_release = 0;
     assert(md_vk_exporter_export_frame(NULL, 0, VK_NULL_HANDLE,

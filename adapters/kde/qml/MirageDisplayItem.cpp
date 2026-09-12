@@ -626,6 +626,7 @@ static QString describeDmaBufImportUnavailable(const md_vk_dma_buf_import_state_
  * and enumerates importable RGB modifiers to advertise as consumer caps.
  */
 bool MirageDisplayItem::initializeVulkanRenderer() {
+    m_vkDiagnostics = qEnvironmentVariableIsSet("MIRAGE_DISPLAY_DIAGNOSTICS");
     QVulkanInstance* qtInstance = window()->vulkanInstance();
     QSGRendererInterface* renderer = window()->rendererInterface();
     if (qtInstance == nullptr || !qtInstance->isValid() || renderer == nullptr) {
@@ -669,7 +670,11 @@ bool MirageDisplayItem::initializeVulkanRenderer() {
         .physical_device = *physicalPointer,
         .device = *devicePointer,
         .queue_family_index = queueFamily,
-        .image_usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+        /* The normal Vulkan path samples the producer image directly.  The
+         * modifier negotiation must therefore include every sampled image
+         * layout, including tiled render targets that do not expose TRANSFER_SRC.
+         * Relay support is retained for modifiers that advertise both usages. */
+        .image_usage = VK_IMAGE_USAGE_SAMPLED_BIT,
     };
     m_vkImporter = md_vk_importer_new(&importerContext);
     if (m_vkImporter == nullptr) {
@@ -690,6 +695,49 @@ bool MirageDisplayItem::initializeVulkanRenderer() {
         return false;
     }
     m_vkDevice = *devicePointer;
+    m_vkQueue = *queuePointer;
+    VkCommandPoolCreateInfo syncPoolInfo{};
+    syncPoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    syncPoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    syncPoolInfo.queueFamilyIndex = queueFamily;
+    if (vkCreateCommandPool(m_vkDevice, &syncPoolInfo, nullptr, &m_vkSyncCommandPool) !=
+        VK_SUCCESS) {
+        md_vk_blitter_free(m_vkBlitter);
+        md_vk_importer_free(m_vkImporter);
+        m_vkBlitter = nullptr;
+        m_vkImporter = nullptr;
+        setLastError(QStringLiteral("Vulkan direct-sampling command pool creation failed"));
+        return false;
+    }
+    VkCommandBufferAllocateInfo syncBufferInfo{};
+    syncBufferInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    syncBufferInfo.commandPool = m_vkSyncCommandPool;
+    syncBufferInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    syncBufferInfo.commandBufferCount = 1U;
+    if (vkAllocateCommandBuffers(m_vkDevice, &syncBufferInfo, &m_vkSyncCommandBuffer) !=
+        VK_SUCCESS) {
+        vkDestroyCommandPool(m_vkDevice, m_vkSyncCommandPool, nullptr);
+        m_vkSyncCommandPool = VK_NULL_HANDLE;
+        md_vk_blitter_free(m_vkBlitter);
+        md_vk_importer_free(m_vkImporter);
+        m_vkBlitter = nullptr;
+        m_vkImporter = nullptr;
+        setLastError(QStringLiteral("Vulkan direct-sampling command buffer allocation failed"));
+        return false;
+    }
+    VkFenceCreateInfo syncFenceInfo{};
+    syncFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    if (vkCreateFence(m_vkDevice, &syncFenceInfo, nullptr, &m_vkSyncFence) != VK_SUCCESS) {
+        vkDestroyCommandPool(m_vkDevice, m_vkSyncCommandPool, nullptr);
+        m_vkSyncCommandPool = VK_NULL_HANDLE;
+        m_vkSyncCommandBuffer = VK_NULL_HANDLE;
+        md_vk_blitter_free(m_vkBlitter);
+        md_vk_importer_free(m_vkImporter);
+        m_vkBlitter = nullptr;
+        m_vkImporter = nullptr;
+        setLastError(QStringLiteral("Vulkan direct-sampling fence creation failed"));
+        return false;
+    }
     VkPhysicalDeviceDrmPropertiesEXT drmProperties {};
     drmProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRM_PROPERTIES_EXT;
     VkPhysicalDeviceIDProperties idProperties {};
@@ -716,19 +764,46 @@ bool MirageDisplayItem::initializeVulkanRenderer() {
     for (uint32_t fourccValue : fourccs) {
         uint32_t count = 0;
         if (md_vk_query_format_caps(*physicalPointer, fourccValue,
-                                    VK_FORMAT_FEATURE_TRANSFER_SRC_BIT,
+                                    VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT,
                                     nullptr, 0, &count) != MD_OK || count == 0) {
             continue;
         }
         QVector<md_format_cap_t> formats(static_cast<qsizetype>(count));
         if (md_vk_query_format_caps(*physicalPointer, fourccValue,
-                                    VK_FORMAT_FEATURE_TRANSFER_SRC_BIT,
+                                    VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT,
                                     formats.data(), count, &count) == MD_OK) {
             formats.resize(static_cast<qsizetype>(count));
             m_vkFormats += formats;
         }
     }
+    if (m_vkDiagnostics) {
+        for (const md_format_cap_t& format : m_vkFormats) {
+            qWarning() << "[KDE wallpaper] Vulkan format capability fourcc="
+                       << fourccString(format.fourcc) << "planes=" << format.plane_count
+                       << "modifier=0x" << QString::number(format.modifier, 16);
+        }
+    }
+    QString capabilityText;
+    for (const md_format_cap_t& format : m_vkFormats) {
+        if (!capabilityText.isEmpty()) capabilityText += QLatin1Char('\n');
+        capabilityText += QStringLiteral("%1/%2 modifier=0x%3")
+                              .arg(fourccString(format.fourcc))
+                              .arg(format.plane_count)
+                              .arg(QString::number(format.modifier, 16));
+    }
+    setRendererDiagnostics(capabilityText.isEmpty()
+                               ? QStringLiteral("Vulkan capability list is empty")
+                               : capabilityText);
     if (m_vkFormats.isEmpty()) {
+        if (m_vkSyncFence != VK_NULL_HANDLE) {
+            vkDestroyFence(m_vkDevice, m_vkSyncFence, nullptr);
+            m_vkSyncFence = VK_NULL_HANDLE;
+        }
+        if (m_vkSyncCommandPool != VK_NULL_HANDLE) {
+            vkDestroyCommandPool(m_vkDevice, m_vkSyncCommandPool, nullptr);
+            m_vkSyncCommandPool = VK_NULL_HANDLE;
+            m_vkSyncCommandBuffer = VK_NULL_HANDLE;
+        }
         md_vk_blitter_free(m_vkBlitter);
         md_vk_importer_free(m_vkImporter);
         m_vkBlitter = nullptr;
@@ -771,11 +846,22 @@ void MirageDisplayItem::invalidateRenderer() {
         m_glxEglDisplay = EGL_NO_DISPLAY;
     }
 #ifdef MIRAGE_DISPLAY_QML_WITH_VULKAN
+    if (m_vkSyncFence != VK_NULL_HANDLE) {
+        vkDestroyFence(m_vkDevice, m_vkSyncFence, nullptr);
+        m_vkSyncFence = VK_NULL_HANDLE;
+    }
+    if (m_vkSyncCommandPool != VK_NULL_HANDLE) {
+        vkDestroyCommandPool(m_vkDevice, m_vkSyncCommandPool, nullptr);
+        m_vkSyncCommandPool = VK_NULL_HANDLE;
+        m_vkSyncCommandBuffer = VK_NULL_HANDLE;
+    }
     md_vk_blitter_free(m_vkBlitter);
     md_vk_importer_free(m_vkImporter);
     m_vkBlitter = nullptr;
     m_vkImporter = nullptr;
     m_vkDevice = VK_NULL_HANDLE;
+    m_vkQueue = VK_NULL_HANDLE;
+    m_vkDirectSampling = false;
     m_vkFormats.clear();
     m_vkDeviceUuid.fill(0);
     m_vkDriverUuid.fill(0);
@@ -972,6 +1058,18 @@ void MirageDisplayItem::setLastError(const QString& error) {
     if (m_lastError == error) return;
     m_lastError = error;
     emit lastErrorChanged();
+}
+
+void MirageDisplayItem::setRendererDiagnostics(const QString& diagnostics) {
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, diagnostics]() {
+            setRendererDiagnostics(diagnostics);
+        }, Qt::QueuedConnection);
+        return;
+    }
+    if (m_rendererDiagnostics == diagnostics) return;
+    m_rendererDiagnostics = diagnostics;
+    emit rendererDiagnosticsChanged();
 }
 
 void MirageDisplayItem::setImportedGeneration(uint64_t generation) {
@@ -1532,6 +1630,25 @@ bool MirageDisplayItem::importPendingPool(const md_buffer_pool_t& pool) {
                              .arg(describeVkImportFailure(md_vk_importer_last_error(m_vkImporter))));
             return false;
         }
+        /* QSGVulkanTexture borrows the imported VkImage and creates the view
+         * through Qt Quick.  If that native wrapper is unavailable, retain the
+         * imported pool for the explicit relay path instead of guessing a
+         * different image format or silently copying through CPU memory. */
+        qDeleteAll(m_qsgTextures);
+        m_qsgTextures.clear();
+        m_vkDirectSampling = true;
+        for (uint32_t index = 0U; index < pool.buffer_count; ++index) {
+            QSGTexture* wrapper = QNativeInterface::QSGVulkanTexture::fromNative(
+                md_vk_importer_pool(m_vkImporter)->images[index], VK_IMAGE_LAYOUT_GENERAL,
+                window(), QSize(static_cast<int>(pool.width), static_cast<int>(pool.height)));
+            if (wrapper == nullptr) {
+                m_vkDirectSampling = false;
+                qDeleteAll(m_qsgTextures);
+                m_qsgTextures.clear();
+                break;
+            }
+            m_qsgTextures.append(wrapper);
+        }
         setImportedGeneration(pool.generation);
         setLastError({});
         return true;
@@ -1579,6 +1696,52 @@ bool MirageDisplayItem::importPendingPool(const md_buffer_pool_t& pool) {
     return true;
 }
 
+bool MirageDisplayItem::submitVulkanBarrier(const uint32_t bufferIndex, const bool acquire,
+                                            const VkSemaphore acquireSemaphore) {
+    if (m_vkDevice == VK_NULL_HANDLE || m_vkQueue == VK_NULL_HANDLE ||
+        m_vkImporter == nullptr || m_vkSyncCommandPool == VK_NULL_HANDLE ||
+        m_vkSyncCommandBuffer == VK_NULL_HANDLE || m_vkSyncFence == VK_NULL_HANDLE) {
+        return false;
+    }
+    if (!acquire && vkQueueWaitIdle(m_vkQueue) != VK_SUCCESS) {
+        return false;
+    }
+    if (vkResetCommandPool(m_vkDevice, m_vkSyncCommandPool, 0U) != VK_SUCCESS ||
+        vkResetFences(m_vkDevice, 1U, &m_vkSyncFence) != VK_SUCCESS) {
+        return false;
+    }
+    VkImageMemoryBarrier barrier{};
+    const md_result_t barrierResult = acquire
+        ? md_vk_importer_acquire_barrier(m_vkImporter, bufferIndex,
+                                         VK_ACCESS_SHADER_READ_BIT, &barrier)
+        : md_vk_importer_release_barrier(m_vkImporter, bufferIndex,
+                                         VK_ACCESS_SHADER_READ_BIT, &barrier);
+    if (barrierResult != MD_OK) return false;
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    if (vkBeginCommandBuffer(m_vkSyncCommandBuffer, &beginInfo) != VK_SUCCESS) return false;
+    const VkPipelineStageFlags sourceStage = acquire ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT
+                                                     : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    const VkPipelineStageFlags destinationStage = acquire
+        ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+        : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+    vkCmdPipelineBarrier(m_vkSyncCommandBuffer, sourceStage, destinationStage, 0U, 0U,
+                         nullptr, 0U, nullptr, 1U, &barrier);
+    if (vkEndCommandBuffer(m_vkSyncCommandBuffer) != VK_SUCCESS) return false;
+
+    VkPipelineStageFlags waitStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submitInfo.waitSemaphoreCount = acquire ? 1U : 0U;
+    submitInfo.pWaitSemaphores = acquire ? &acquireSemaphore : nullptr;
+    submitInfo.pWaitDstStageMask = acquire ? &waitStage : nullptr;
+    submitInfo.commandBufferCount = 1U;
+    submitInfo.pCommandBuffers = &m_vkSyncCommandBuffer;
+    if (vkQueueSubmit(m_vkQueue, 1U, &submitInfo, m_vkSyncFence) != VK_SUCCESS) return false;
+    return vkWaitForFences(m_vkDevice, 1U, &m_vkSyncFence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
+}
+
 
 /*
  * Releases the current pool's GPU resources on the render thread: finishes
@@ -1587,6 +1750,14 @@ bool MirageDisplayItem::importPendingPool(const md_buffer_pool_t& pool) {
  */
 void MirageDisplayItem::releaseRenderPool() {
     if (m_activeReleaseFd >= 0) {
+#ifdef MIRAGE_DISPLAY_QML_WITH_VULKAN
+        if (m_rendererBackend.load() == BackendVulkan && m_activeVkBuffer >= 0) {
+            if (!submitVulkanBarrier(static_cast<uint32_t>(m_activeVkBuffer), false)) {
+                qWarning() << "[KDE wallpaper] Failed to release Vulkan image ownership";
+            }
+            m_activeVkBuffer = -1;
+        }
+#endif
         if (QOpenGLContext::currentContext() != nullptr) {
             QOpenGLContext::currentContext()->functions()->glFinish();
         }
@@ -1628,6 +1799,23 @@ void MirageDisplayItem::releaseAfterRendering() {
     if (m_activeReleaseFd < 0) return;
     int releaseFd = m_activeReleaseFd;
     m_activeReleaseFd = -1;
+#ifdef MIRAGE_DISPLAY_QML_WITH_VULKAN
+    if (m_rendererBackend.load() == BackendVulkan) {
+        /* afterRendering is emitted after Qt has recorded its scene graph
+         * reads.  Queue-idle establishes the completion edge before the
+         * ownership release barrier and protocol syncobj signal. */
+        if (m_vkQueue == VK_NULL_HANDLE || m_vkImporter == nullptr ||
+            m_activeVkBuffer < 0 ||
+            !submitVulkanBarrier(static_cast<uint32_t>(m_activeVkBuffer), false)) {
+            qWarning() << "[KDE wallpaper] Vulkan release barrier failed";
+        }
+        if (md_display_signal_release_syncobj(releaseFd) != MD_OK) {
+            qWarning() << "[KDE wallpaper] Failed to signal Vulkan release syncobj";
+        }
+        m_activeVkBuffer = -1;
+        return;
+    }
+#endif
     if (m_glxEglDisplay != EGL_NO_DISPLAY) {
         /* A native EGL fence is not connected to a GLX command stream. The
          * explicit finish is therefore required before the protocol release
@@ -1712,13 +1900,14 @@ QSGNode* MirageDisplayItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeDat
 #ifdef MIRAGE_DISPLAY_QML_WITH_VULKAN
         if (m_rendererBackend.load() == BackendVulkan) {
             const md_vk_imported_pool_t* imported = md_vk_importer_pool(m_vkImporter);
-            bool valid = imported != nullptr && m_vkBlitter != nullptr &&
+            bool valid = imported != nullptr &&
                          frame.value.buffer_generation == m_importedGeneration.load() &&
                          frame.value.buffer_index < imported->buffer_count;
             if (!valid) {
                 dropFrame(frame);
             } else {
-                const bool shadowChanged = md_vk_blitter_image(m_vkBlitter) != VK_NULL_HANDLE &&
+                const bool shadowChanged = !m_vkDirectSampling &&
+                    md_vk_blitter_image(m_vkBlitter) != VK_NULL_HANDLE &&
                     (md_vk_blitter_width(m_vkBlitter) != imported->width ||
                      md_vk_blitter_height(m_vkBlitter) != imported->height ||
                      md_vk_blitter_format(m_vkBlitter) != imported->format);
@@ -1755,22 +1944,39 @@ QSGNode* MirageDisplayItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeDat
                      * drain the device before releasing the slot. */
                     int releaseFd = frame.value.release_syncobj_fd;
                     frame.value.release_syncobj_fd = -1;
-                    rc = md_vk_blitter_blit(m_vkBlitter, imported,
-                                            frame.value.buffer_index,
-                                            acquireSemaphore, VK_NULL_HANDLE);
+                    if (m_vkDirectSampling) {
+                        rc = submitVulkanBarrier(frame.value.buffer_index, true,
+                                                 acquireSemaphore)
+                                 ? MD_OK
+                                 : MD_ERR_IO;
+                        ++m_vkDirectFrames;
+                    } else {
+                        rc = md_vk_blitter_blit(m_vkBlitter, imported,
+                                                frame.value.buffer_index,
+                                                acquireSemaphore, VK_NULL_HANDLE);
+                        ++m_vkBlitFrames;
+                    }
                     if (rc == MD_ERR_WOULD_BLOCK && m_vkDevice != VK_NULL_HANDLE) {
                         if (vkDeviceWaitIdle(m_vkDevice) == VK_SUCCESS) rc = MD_OK;
                     }
                     if (rc == MD_OK) {
-                        if (releaseFd >= 0) {
+                        if (m_vkDirectSampling) {
+                            m_activeReleaseFd = releaseFd;
+                            m_activeVkBuffer = static_cast<int>(frame.value.buffer_index);
+                        } else if (releaseFd >= 0) {
                             const md_result_t signalResult = md_display_signal_release_syncobj(releaseFd);
                             if (signalResult != MD_OK) {
                                 setLastError(QStringLiteral("Vulkan release sync signal failed (%1)")
                                                  .arg(static_cast<int>(signalResult)));
                             }
                         }
-                        m_currentBuffer = 0;
+                        m_currentBuffer = static_cast<int>(frame.value.buffer_index);
                         setLastError({});
+                        if (m_vkDiagnostics &&
+                            ((m_vkDirectFrames + m_vkBlitFrames) % 120U) == 0U) {
+                            qInfo() << "[KDE wallpaper] Vulkan diagnostics direct="
+                                    << m_vkDirectFrames << "blit=" << m_vkBlitFrames;
+                        }
                     } else {
                         if (releaseFd >= 0) {
                             const md_result_t signalResult = md_display_signal_release_syncobj(releaseFd);
@@ -1850,8 +2056,9 @@ QSGNode* MirageDisplayItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeDat
     }
 
 #ifdef MIRAGE_DISPLAY_QML_WITH_VULKAN
-    if (m_rendererBackend.load() == BackendVulkan && m_vkBlitter != nullptr &&
-        md_vk_blitter_has_content(m_vkBlitter) && m_qsgTextures.isEmpty() && window() != nullptr) {
+    if (m_rendererBackend.load() == BackendVulkan && !m_vkDirectSampling &&
+        m_vkBlitter != nullptr && md_vk_blitter_has_content(m_vkBlitter) &&
+        m_qsgTextures.isEmpty() && window() != nullptr) {
         QSGTexture* wrapper = QNativeInterface::QSGVulkanTexture::fromNative(
             md_vk_blitter_image(m_vkBlitter), md_vk_blitter_layout(m_vkBlitter), window(),
             QSize(static_cast<int>(md_vk_blitter_width(m_vkBlitter)),
@@ -1891,7 +2098,13 @@ QSGNode* MirageDisplayItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeDat
         }
     }
 #ifdef MIRAGE_DISPLAY_QML_WITH_VULKAN
-    if (m_vkBlitter != nullptr) {
+    if (m_vkDirectSampling) {
+        const md_vk_imported_pool_t* imported = md_vk_importer_pool(m_vkImporter);
+        if (imported != nullptr) {
+            importedWidth = imported->width;
+            importedHeight = imported->height;
+        }
+    } else if (m_vkBlitter != nullptr) {
         importedWidth = md_vk_blitter_width(m_vkBlitter);
         importedHeight = md_vk_blitter_height(m_vkBlitter);
     }

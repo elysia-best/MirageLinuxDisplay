@@ -5,10 +5,6 @@
 MirageWallpaper 渲染器的 DMA-BUF 帧，并把指针与窗口状态回传给渲染器，
 X11 与 Wayland 会话行为一致。
 
-该壁纸包使用 `mirage-display-v1.2`。每个 Plasma 屏幕都会注册稳定输出标识、
-逻辑尺寸和虚拟桌面坐标；位于主屏左侧或上方的屏幕可以使用负坐标。v1.1
-端点不会被当前 broker 接受。
-
 ## 安装
 
 本 ZIP 即标准 KPackage 布局（`metadata.json` 位于压缩包根目录），并且是
@@ -17,7 +13,15 @@ X11 与 Wayland 会话行为一致。
 
 ```sh
 kpackagetool6 -t Plasma/Wallpaper \
-  -i build-kde-package/adapters/kde/mirage-wallpaper-0.2.0.zip
+  -i build-kde-package/adapters/kde/mirage-wallpaper-0.3.0.zip
+```
+
+升级已安装的版本：
+
+```sh
+kpackagetool6 -t Plasma/Wallpaper \
+  -u build-kde-package/adapters/kde/mirage-wallpaper-0.3.0.zip
+systemctl --user restart plasma-plasmashell
 ```
 
 卸载：
@@ -40,7 +44,7 @@ kpackagetool6 -t Plasma/Wallpaper -r org.mirage.wallpaper
 
 ## 打包
 
-在项目根目录（需要 Qt 6 与 EGL 开发环境）：
+在 `MirageLinuxDisplay/` 目录下（需要 Qt 6 与 EGL 开发环境）：
 
 ```sh
 cmake -S . -B build-kde-package -G Ninja \

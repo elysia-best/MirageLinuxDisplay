@@ -23,7 +23,7 @@ typedef struct md_producer_callbacks {
     void (*on_output_config)(void* user_data, const md_producer_config_t* config);
     void (*on_retire_buffers)(void* user_data, uint64_t generation);
     void (*on_pointer_enter/leave/motion/button/axis)(...);
-    void (*on_window_state)(void* user_data, uint32_t flags);
+    void (*on_window_state)(void* user_data, uint32_t flags, uint32_t coverage_percent);
     void (*on_disconnected)(void* user_data, md_result_t reason, const char* message);
     void* user_data;
 } md_producer_callbacks_t;
@@ -34,8 +34,8 @@ typedef struct md_producer_callbacks {
 回调返回后，生产者必须按这些字段创建 GPU 资源，并调用
 `md_producer_bind_gpu`；在此之前不能出借池或提交帧。`on_retire_buffers` 通知
 生产者退役指定代际。`on_window_state` 携带桌面窗口事实位标志（`WINDOW_STATE`：
-0x1 遮盖、0x2 失焦、0x4 最大化、0x8 全屏），在派发线程调用，值仅对该次调用
-借用；渲染器可据此暂停/恢复播放。
+0x1 遮盖、0x2 失焦、0x4 最大化、0x8 全屏）以及屏幕覆盖率百分比（`0..100`），
+在派发线程调用；渲染器可据此暂停/恢复播放。
 
 ## 连接与握手
 

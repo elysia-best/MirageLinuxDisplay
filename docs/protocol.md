@@ -1,6 +1,6 @@
-# mirage-display-v1.2 线上协议
+# mirage-display-v1 线上协议
 
-状态：v1.2 已冻结。broker 与所有适配器必须精确协商 v1.2；v1.1 端点会被拒绝，不提供降级连接。
+状态：首个实现已冻结。
 
 ## 传输
 
@@ -73,9 +73,7 @@ broker 对两个角色都是服务器。
 | 5 | color metadata | 保留给后续次版本 |
 | 6 | target GPU binding | broker 在 `OUTPUT_CONFIG` 中下发 consumer 的目标 GPU |
 
-`explicit sync` 是版本 1 的必选特性；其余特性按交集协商。v1.2 端点必须在
-`HELLO` 中把 `min_minor` 与 `max_minor` 都设为 `2`。当前实现不接受范围协商，
-也不为 v1.1 或更早版本提供兼容分支。
+版本 1 要求显式同步；其余特性按交集协商。
 
 ## 公共握手
 
@@ -117,8 +115,6 @@ u32 physical_width
 u32 physical_height
 u32 logical_width
 u32 logical_height
-i32 logical_x
-i32 logical_y
 u32 scale_120
 u32 refresh_mhz
 u32 transform
@@ -127,10 +123,8 @@ u32 drm_render_minor
 u64 input_caps
 ```
 
-`logical_x` 与 `logical_y` 是逻辑桌面坐标，使用小端有符号 32 位整数，单位为
-逻辑桌面像素，可以为负数。它们表示输出矩形左上角在虚拟桌面中的位置；宽高仍
-使用 `u32`。`scale_120` 以每逻辑缩放系数 120 为单位；`transform` 使用
-`wl_output.transform` 的数值 0–7。
+`scale_120` 以每逻辑缩放系数 120 为单位；`transform` 使用 `wl_output.transform`
+的数值 0–7。
 
 broker 回复 `OUTPUT_ACCEPTED { u64 output_id }`。显示端随后发送
 `CONSUMER_CAPS`：
@@ -155,38 +149,13 @@ u64 modifier
 
 至多允许 256 个格式能力。
 
-显示端可通过 `UPDATE_OUTPUT` 在会话中更新几何信息（物理/逻辑尺寸、逻辑坐标、
+显示端可通过 `UPDATE_OUTPUT` 在会话中更新几何信息（物理/逻辑尺寸、
 `scale_120`、刷新率、变换），broker 据此决定是否重新协商
 `OUTPUT_CONFIG`。
 
-`UPDATE_OUTPUT` 的负载顺序为：
-
-```text
-u32 physical_width
-u32 physical_height
-u32 logical_width
-u32 logical_height
-i32 logical_x
-i32 logical_y
-u32 scale_120
-u32 refresh_mhz
-u32 transform
-```
-
-## 输出生命周期
-
-broker 按 `stable_id` 管理输出路由，而不是按连接顺序或屏幕整数索引管理。
-同一稳定标识的首个显示消费者完成注册后触发 `on_output_added`；已注册显示端
-通过 `UPDATE_OUTPUT` 改变尺寸、坐标、缩放、刷新率或变换时触发
-`on_output_updated`；该稳定标识的最后一个显示消费者断开时触发
-`on_output_removed`。这些 `md_broker_options_t` 回调只在 broker 派发线程执行，
-输出结构体及其中的字符串仅在回调期间借用；跨线程的宿主必须在回调返回前复制
-全部字段。
-
 ## 缓冲池
 
-生产者与消费者协商出兼容格式、且生产者已确认目标 GPU 后，broker 才发送
-`BIND_BUFFERS`：
+仅在生产者与消费者协商出兼容格式后，broker 才发送 `BIND_BUFFERS`：
 
 ```text
 u64 generation
@@ -313,10 +282,10 @@ u32 modifiers
 
 ## 窗口状态
 
-`WINDOW_STATE { u32 flags }` 携带位标志，由适配器从 DE 的工作区/任务模型
+`WINDOW_STATE { u32 flags, u32 coverage_percent }`（协议 v1.4+）携带位标志与屏幕覆盖率百分比（`0..100`），由适配器从 DE 的工作区/任务模型
 计算，绝不来自裸 X11 查询。KDE 适配器从 `org.kde.taskmanager`（Plasma/KWin
 工作区数据）读取活跃窗口的焦点、最大化与全屏事实，并以活跃窗口的 frame
-geometry 与壁纸区域求交判定遮盖。位定义：
+geometry 与壁纸区域求交判定遮盖，同时计算该屏幕上非最小化普通窗口相对屏幕面积的最大覆盖率百分比（`coverage_percent`，全屏时为 `100`）。位定义：
 
 | 位 | 值 | 含义 |
 |---|---|---|
@@ -326,10 +295,10 @@ geometry 与壁纸区域求交判定遮盖。位定义：
 | fullscreen | `0x8` | 本屏幕存在非最小化的全屏或最大化窗口，或几何上占满屏幕的窗口（壁纸被完全覆盖；不依赖焦点。Linux 下最大化视同全屏） |
 
 broker 按 route 缓存最近一次 `WINDOW_STATE`，转发为 producer 侧
-`PRODUCER_WINDOW_STATE { u32 flags }`；producer 在建立/重建路由时（
+`PRODUCER_WINDOW_STATE { u32 flags, u32 coverage_percent }`；producer 在建立/重建路由时（
 `OUTPUT_CONFIG` 之后）会收到缓存值的补发，因此先于 producer 连接的显示端
 上报的状态不会丢失。broker 同时通过 `md_broker_options_t::on_window_state`
-宿主回调把 `(stable_id, flags)` 通知嵌入方（MirageQt），由应用按"播放
+宿主回调把 `(stable_id, flags, coverage_percent)` 通知嵌入方（MirageQt），由应用按"播放
 规则"设置计算最终动作（保持运行/静音/暂停/停止）并以 `power`/`muted`
 命令驱动渲染器；渲染器不自行裁决窗口状态。
 
@@ -347,43 +316,12 @@ broker 按 route 缓存最近一次 `WINDOW_STATE`，转发为 producer 侧
 种类、DRM 渲染节点、设备与驱动 UUID，以及其支持的 `(fourcc, plane_count,
 modifier)` 元组。
 
-`PRODUCER_ACCEPTED` 之后，broker 发送 `OUTPUT_CONFIG`：
-
-```text
-u32 physical_width
-u32 physical_height
-u32 refresh_mhz
-u32 transform
-u32 fourcc
-u32 plane_count
-u64 modifier
-u32 target_drm_render_major
-u32 target_drm_render_minor
-u32 target_gpu_flags
-bytes16 target_device_uuid
-bytes16 target_driver_uuid
-```
-
-render node 标识是强制的；`target_gpu_flags` 中的
-`MD_TARGET_GPU_DEVICE_UUID_VALID` / `MD_TARGET_GPU_DRIVER_UUID_VALID` 分别表示
-对应 UUID 有效，未置位时对应的 16 字节必须为零。生产者必须先按该身份创建
-Vulkan/EGL/VA-API 资源，再发送 `PRODUCER_GPU_BOUND`，确认实际选中的 render
-node 与 UUID。broker 仅在确认相符后接受 `OFFER_BUFFERS` 和帧，故不会以格式
-协商成功为由跨 GPU 路由 DMA-BUF。
-
-`PRODUCER_GPU_BOUND` 负载为：
-
-```text
-u32 drm_render_major
-u32 drm_render_minor
-bytes16 device_uuid
-bytes16 driver_uuid
-```
-
-每次收到新的 `OUTPUT_CONFIG`，以及生产者重连后，都必须重新绑定；同一配置
-重复绑定或在绑定前发送池/帧属于协议错误。绑定成功后，生产者分配新代际并
-发送 `OFFER_BUFFERS`，为每个缓冲平面附带一个 DMA-BUF FD；池 FD 始终归生产者
-所有，协议库在排队发送时复制它们。
+`PRODUCER_ACCEPTED` 之后，broker 发送 `OUTPUT_CONFIG`（物理与逻辑尺寸、选定格式以及
+consumer 的 DRM render node；若 consumer 提供则还包括设备/驱动 UUID）。生产者
+必须先按该身份创建 Vulkan/EGL/VA-API 资源，再发送 `PRODUCER_GPU_BOUND` 确认
+实际选中的节点与 UUID。broker 仅在确认相符后接受 `OFFER_BUFFERS` 和帧，故不会
+以格式协商成功为由跨 GPU 路由 DMA-BUF。随后生产者分配新代际并发送 `OFFER_BUFFERS`，为每个缓冲平面附带一个 DMA-BUF
+FD；池 FD 始终归生产者所有，协议库在排队发送时复制它们。
 
 每条 `PRODUCER_FRAME` 携带与显示端 `FRAME_READY` 相同的负载与两个同步
 FD；帧 FD 所有权转移给生产者协议库，broker 向显示端转发等价的描述符。
@@ -393,27 +331,3 @@ FD；帧 FD 所有权转移给生产者协议库，broker 向显示端转发等�
 
 `RETIRE_BUFFERS` 时，生产者停止提交该代际，等待本地 GPU 使用结束，销毁
 池并发送 `RETIRE_DONE`；对退役代际的新帧将被拒绝。
-
-## DMA-BUF 与同步语义
-
-DMA-BUF 是 Linux 内核提供的跨进程 buffer handle，不代表每次传输都由
-DMA 硬件完成。它允许另一个 GPU 通过 DRM modifier 导入同一组物理 backing
-storage；CPU 仍可以在驱动允许时 mmap 该 buffer，但这不是本协议的默认路径。
-
-memfd 或普通共享内存可以承载兼容性帧，但消费者的 GPU 通常仍须把共享内存
-重新上传到自己的图像，因此它不等价于 DMA-BUF 的跨进程 GPU 采样，也不能
-保留 modifier 和显式 acquire/release 同步语义。v1.2 因此继续使用 DMA-BUF；
-共享内存 transport 留给后续协议版本单独定义。
-
-Vulkan direct-sampling 先等待 acquire sync_file，再执行
-`VK_QUEUE_FAMILY_FOREIGN_EXT` 到消费者队列的 ownership barrier；Qt Quick
-完成采样后才执行反向 barrier 并 signal release syncobj。驱动不能直接采样
-某个已协商格式时，KDE adapter 保留同设备 relay/blit fallback，但该路径会
-产生额外 GPU copy，不能作为 direct 路径的默认假设。
-
-## 性能诊断
-
-默认不启用性能日志。设置环境变量 `MIRAGE_DISPLAY_DIAGNOSTICS=1` 后，Web
-渲染器记录捕获、CPU 格式转换、staging 写入、GPU copy 与提交计数；KDE Vulkan
-适配器记录 direct/blit 路径和帧数；视频渲染器记录直接渲染帧、槽位丢帧与传输
-字节数。诊断只用于测量，不改变池、FD 所有权或同步协议行为。

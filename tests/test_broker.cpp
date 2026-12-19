@@ -43,6 +43,7 @@ typedef struct producer_observer {
     unsigned motion{};
     unsigned window_states{};
     uint32_t last_window_flags{};
+    uint32_t last_window_coverage{};
     uint64_t output_id{};
 } producer_observer_t;
 
@@ -113,6 +114,8 @@ static void on_producer_config(void* opaque, const md_producer_config_t* config)
     producer_observer_t* const observer = static_cast<producer_observer_t*>(opaque);
     assert(config->physical_width == 1280);
     assert(config->physical_height == 720);
+    assert(config->logical_width == 1280);
+    assert(config->logical_height == 720);
     assert(config->fourcc == UINT32_C(0x34325258));
     /* The producer advertises a non-zero candidate first.  Exact tuple
      * matching must still select the display's explicit linear modifier. */
@@ -130,19 +133,24 @@ static void on_producer_motion(void* opaque, const md_pointer_motion_t* event) {
     ++observer->motion;
 }
 
-static void on_producer_window_state(void* opaque, uint32_t flags) {
+static void on_producer_window_state(void* opaque, uint32_t flags,
+                                     uint32_t coverage_percent) {
     producer_observer_t* const observer = static_cast<producer_observer_t*>(opaque);
     observer->last_window_flags = flags;
+    observer->last_window_coverage = coverage_percent;
     ++observer->window_states;
 }
 
 /* Host-side window-state notification captured from the broker options hook;
  * the callback runs on the broker dispatch thread. */
 static uint32_t g_host_window_flags = 0;
+static uint32_t g_host_window_coverage = 0;
 static char g_host_window_stable_id[64] = {0};
-static void on_host_window_state(void* opaque, const char* stable_id, uint32_t flags) {
+static void on_host_window_state(void* opaque, const char* stable_id, uint32_t flags,
+                                 uint32_t coverage_percent) {
     (void)opaque;
     g_host_window_flags = flags;
+    g_host_window_coverage = coverage_percent;
     if (stable_id != nullptr) {
         strncpy(g_host_window_stable_id, stable_id, sizeof(g_host_window_stable_id) - 1);
     }
@@ -322,6 +330,7 @@ int main(void) {
      * OUTPUT_CONFIG. */
     assert(producer_observer.window_states == 1);
     assert(producer_observer.last_window_flags == 0U);
+    assert(producer_observer.last_window_coverage == 0U);
     md_producer_gpu_info_t gpu{};
     gpu.drm_render_major = output.drm_render_major;
     gpu.drm_render_minor = output.drm_render_minor;
@@ -364,9 +373,10 @@ int main(void) {
     pump_producer(producer, &producer_observer, 1, 1, 1);
 
     /* WINDOW_STATE from the display is forwarded to the producer verbatim. */
-    assert(md_display_send_window_state(display, 0xAU) == MD_OK);
+    assert(md_display_send_window_state(display, 0xAU, 80U) == MD_OK);
     pump_producer(producer, &producer_observer, 1, 1, 2);
     assert(producer_observer.last_window_flags == 0xAU);
+    assert(producer_observer.last_window_coverage == 80U);
     /* The broker also notifies the embedding host with the route's stable id. */
     assert(g_host_window_flags == 0xAU);
     assert(strcmp(g_host_window_stable_id, "test-output") == 0);
@@ -432,6 +442,7 @@ int main(void) {
     /* A restarted producer replays the last cached window state (0xA from the
      * forwarding test above) so it does not wait for the next desktop change. */
     assert(restarted_producer_observer.last_window_flags == 0xAU);
+    assert(restarted_producer_observer.last_window_coverage == 80U);
     assert(md_producer_bind_gpu(producer, &gpu) == MD_OK);
 
     md_buffer_pool_t replacement_pool{};

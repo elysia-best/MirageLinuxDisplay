@@ -602,13 +602,15 @@ private:
             }
             case MD_OP_PRODUCER_WINDOW_STATE: {
                 std::uint32_t flags = 0U;
+                std::uint32_t coverage_percent = 0U;
                 if (md_proto_decode_window_state(packet->payload, packet->payload_size,
-                                                 &flags) != 0) {
+                                                 &flags, &coverage_percent) != 0) {
                     return static_cast<md_result_t>(
                         fail_producer(MD_ERR_PROTOCOL, "malformed window state"));
                 }
                 if (callbacks_.on_window_state != nullptr) {
-                    callbacks_.on_window_state(callbacks_.user_data, flags);
+                    callbacks_.on_window_state(callbacks_.user_data, flags,
+                                               coverage_percent);
                 }
                 return MD_OK;
             }

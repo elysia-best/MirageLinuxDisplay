@@ -47,7 +47,7 @@ u32 modifiers
 
 ## 窗口状态
 
-`WINDOW_STATE { u32 flags }` 携带位标志，由适配器从 DE 的工作区/任务模型计算，绝不来自裸 X11 查询。KDE 适配器从 `org.kde.taskmanager`（Plasma/KWin 工作区数据）读取活跃窗口的焦点、最大化与全屏事实，并以活跃窗口的 frame geometry 与壁纸区域求交判定遮盖。位定义：
+`WINDOW_STATE { u32 flags, u32 coverage_percent }`（协议 v1.4+）携带位标志与屏幕覆盖率百分比（`0..100`），由适配器从 DE 的工作区/任务模型计算，绝不来自裸 X11 查询。KDE 适配器从 `org.kde.taskmanager`（Plasma/KWin 工作区数据）读取活跃窗口的焦点、最大化与全屏事实，并以活跃窗口的 frame geometry 与壁纸区域求交判定遮盖，同时计算该屏幕上非最小化普通窗口相对屏幕面积的最大覆盖率百分比（全屏时为 `100`）。位定义：
 
 | 位 | 值 | 含义 |
 |---|---|---|
@@ -56,4 +56,4 @@ u32 modifiers
 | maximized | `0x4` | 活跃窗口处于最大化 |
 | fullscreen | `0x8` | 本屏幕存在非最小化的全屏或最大化窗口，或几何上占满屏幕的窗口（壁纸被完全覆盖；不依赖焦点。Linux 下最大化视同全屏） |
 
-broker 按 route 缓存最近一次 `WINDOW_STATE`，转发为 producer 侧 `PRODUCER_WINDOW_STATE { u32 flags }`；producer 在建立/重建路由时（`OUTPUT_CONFIG` 之后）会收到缓存值的补发，因此先于 producer 连接的显示端上报的状态不会丢失。渲染器可据此暂停/恢复播放（如失焦或全屏覆盖时暂停）。
+broker 按 route 缓存最近一次 `WINDOW_STATE`，转发为 producer 侧 `PRODUCER_WINDOW_STATE { u32 flags, u32 coverage_percent }`；producer 在建立/重建路由时（`OUTPUT_CONFIG` 之后）会收到缓存值的补发，因此先于 producer 连接的显示端上报的状态不会丢失。渲染器可据此暂停/恢复播放（如失焦或全屏覆盖时暂停）。

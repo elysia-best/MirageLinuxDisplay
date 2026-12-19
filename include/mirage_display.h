@@ -24,11 +24,11 @@ extern "C" {
 #pragma pack(push, 8)
 
 #define MIRAGE_DISPLAY_VERSION_MAJOR 0
-#define MIRAGE_DISPLAY_VERSION_MINOR 2
+#define MIRAGE_DISPLAY_VERSION_MINOR 3
 #define MIRAGE_DISPLAY_VERSION_PATCH 0
 
 #define MIRAGE_DISPLAY_PROTOCOL_MAJOR 1
-#define MIRAGE_DISPLAY_PROTOCOL_MINOR 2
+#define MIRAGE_DISPLAY_PROTOCOL_MINOR 4
 
 #define MIRAGE_DISPLAY_MAX_BUFFERS 4
 #define MIRAGE_DISPLAY_MAX_PLANES 4
@@ -316,7 +316,8 @@ md_result_t md_display_send_pointer_axis(md_display_t* display, float x, float y
                                          float delta_x, float delta_y,
                                          md_axis_source_t source, uint64_t timestamp_us,
                                          uint32_t modifiers);
-md_result_t md_display_send_window_state(md_display_t* display, uint32_t flags);
+md_result_t md_display_send_window_state(md_display_t* display, uint32_t flags,
+                                         uint32_t coverage_percent);
 
 /* CPU fallback for a release syncobj. Both descriptors are consumed. */
 md_result_t md_display_signal_release_syncobj(int32_t release_syncobj_fd);

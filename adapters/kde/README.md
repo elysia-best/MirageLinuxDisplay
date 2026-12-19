@@ -7,7 +7,7 @@
 
 构建需要 CMake 3.20、Ninja、Qt 6.5 或更新版本（Gui、Qml、Quick）、
 pkg-config 以及 EGL/GLESv2 开发包。`kpackagetool6` 用于安装壁纸包。
-从仓库根目录执行：
+从 `MirageLinuxDisplay/` 目录执行：
 
 ```sh
 cmake -S . -B build-kde-package -G Ninja \
@@ -32,13 +32,6 @@ Qt Quick 显示项按场景图后端自动选择导入路径：
 设备/inode 变化立即建立新会话。因此启动期间显示 `disconnected` 不会把
 Plasma 壁纸项永久留在失效会话上，broker 随后启动即可自动恢复。
 
-场景图初始化时，适配器从 Qt 的 EGL display 取得关联设备的 DRM render node，
-并在 `REGISTER_OUTPUT` 中上报。broker 会把该身份放进生产者的
-`OUTPUT_CONFIG`；生产者只有以同一节点创建资源并确认后，才能出借 DMA-BUF
-缓冲池。这避免 PRIME 或多 GPU 会话因格式相同而把帧路由到错误的 GPU。
-输出的逻辑宽高以及 `Screen.geometry.x/y` 虚拟桌面坐标会随 v1.2 注册；坐标可为
-负数，因此不能用显示器枚举索引代替稳定输出标识。
-
 壁纸配置中的 **Render backend** 提供 Automatic、OpenGL、Vulkan 三档选择。
 Automatic 跟随 plasmashell 当前场景图；指定后端时，插件会严格校验实际
 Qt Quick 后端，若不一致则停止连接并在诊断信息中提示错误。Qt Quick 图形
@@ -51,7 +44,7 @@ plasmashell 里，而 plasmashell 在启动时就把显卡功能清单定死了�
 `VK_ERROR_EXTENSION_NOT_PRESENT`（`memory FD properties query failed`），
 需要先在驱动侧启用 NVIDIA 的 `nvidia-drm modeset=1`，再用
 `QT_VULKAN_DEVICE_EXTENSIONS` 环境变量让 plasmashell 带上扩展清单，
-完整步骤见[故障排查](/reference/troubleshooting/)。不想折腾的话，把
+完整步骤见[故障排查](https://elysia-best.github.io/MirageLinuxDisplay/reference/troubleshooting/)。不想折腾的话，把
 渲染后端切回 OpenGL 也能正常显示（EGL 路径不依赖这些扩展）。
 
 窗口状态取自 `org.kde.taskmanager`（由 Plasma/KWin 工作区数据支撑，在
@@ -69,7 +62,20 @@ Plasma/Wallpaper kpackage，`metadata.json` 位于压缩包根目录，
 
 ```sh
 kpackagetool6 -t Plasma/Wallpaper \
-  -i build-kde-package/adapters/kde/mirage-wallpaper-0.2.0.zip
+  -i build-kde-package/adapters/kde/mirage-wallpaper-0.3.0.zip
+```
+
+升级已安装的版本（直接用 `-i` 会报错，需要用 `-u`）：
+
+```sh
+kpackagetool6 -t Plasma/Wallpaper \
+  -u build-kde-package/adapters/kde/mirage-wallpaper-0.3.0.zip
+```
+
+升级后需要重启 `plasmashell`，让新打包的 `.so` 生效：
+
+```sh
+systemctl --user restart plasma-plasmashell
 ```
 
 卸载：

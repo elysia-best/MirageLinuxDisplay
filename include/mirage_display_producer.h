@@ -36,6 +36,11 @@ typedef struct md_producer_info {
 typedef struct md_producer_config {
     uint32_t physical_width;
     uint32_t physical_height;
+    /* Logical wallpaper item dimensions supplied by the display consumer.
+     * Producers may use these as their buffer dimensions when the desktop's
+     * private scene-graph backing store is intentionally oversampled. */
+    uint32_t logical_width;
+    uint32_t logical_height;
     uint32_t refresh_mhz;
     md_transform_t transform;
     uint32_t fourcc;
@@ -68,9 +73,10 @@ typedef struct md_producer_callbacks {
     void (*on_pointer_axis)(void* user_data, const md_pointer_axis_t* event);
     /* Reports the desktop window facts computed by the display adapter. The
      * flags are the WINDOW_STATE bit field (0x1 covered, 0x2 focus lost,
-     * 0x4 maximized, 0x8 fullscreen); the callback runs on the session's
-     * dispatch thread and the flags value is borrowed for the call. */
-    void (*on_window_state)(void* user_data, uint32_t flags);
+     * 0x4 maximized, 0x8 fullscreen) and coverage_percent is in 0..100; the
+     * callback runs on the session's dispatch thread. */
+    void (*on_window_state)(void* user_data, uint32_t flags,
+                            uint32_t coverage_percent);
     void (*on_disconnected)(void* user_data, md_result_t reason, const char* message);
     /* Borrowed opaque callback context. The library never frees it. */
     void* user_data;

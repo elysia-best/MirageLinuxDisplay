@@ -8,6 +8,7 @@ Mirage.MirageDisplayItem {
     property string configuredSocketPath: ""
     property bool configuredPointerForwarding: true
     property int configuredWindowStateFlags: 0
+    property int configuredWindowCoveragePercent: 0
     property int configuredRendererBackend: 0
     readonly property string rendererBackendName: rendererBackend === Mirage.MirageDisplayItem.BackendVulkan
         ? "vulkan"
@@ -44,5 +45,6 @@ Mirage.MirageDisplayItem {
     }
     pointerForwarding: configuredPointerForwarding
     windowStateFlags: configuredWindowStateFlags
+    windowCoveragePercent: configuredWindowCoveragePercent
     rendererBackendPreference: configuredRendererBackend
 }

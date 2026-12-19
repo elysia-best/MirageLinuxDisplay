@@ -44,7 +44,10 @@ add_custom_command(
     DEPENDS
         "${_wallpaper_pkg_script}"
         ${_wallpaper_pkg_files}
+        mirage-display-qml
         "$<TARGET_FILE:mirage-display-qml>"
+        "${_wallpaper_pkg_qml_module}/qmldir"
+        "${_wallpaper_pkg_qml_module}/mirage-display-qml.qmltypes"
     COMMENT "Creating self-contained Plasma wallpaper package ${_wallpaper_pkg_archive}")
 
 add_custom_target(mirage-wallpaper-package ALL

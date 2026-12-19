@@ -24,8 +24,8 @@ static void test_hello_golden_vector(void) {
     const uint8_t expected[] = {
         0x01, 0x00, 0x00, 0x00,
         0x00, 0x00,
-        0x02, 0x00,
-        0x02, 0x00,
+        0x04, 0x00,
+        0x04, 0x00,
         0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x06, 0x00, 0x00, 0x00, 'c', 'l', 'i', 'e', 'n', 't',
         0x03, 0x00, 0x00, 0x00, '1', '.', '0',
@@ -148,14 +148,26 @@ static void test_window_state_decode(void) {
     md_writer_t writer;
     md_writer_init(&writer, bytes, sizeof(bytes));
     assert(md_proto_encode_u32(&writer, 0xBU) == 0);
+    assert(md_proto_encode_u32(&writer, 75U) == 0);
 
     uint32_t flags = 0U;
-    assert(md_proto_decode_window_state(bytes, writer.size, &flags) == 0);
+    uint32_t coverage = 0U;
+    assert(md_proto_decode_window_state(bytes, writer.size, &flags, &coverage) == 0);
     assert(flags == 0xBU);
+    assert(coverage == 75U);
+
+    /* Coverage > 100 must be rejected. */
+    md_writer_init(&writer, bytes, sizeof(bytes));
+    assert(md_proto_encode_u32(&writer, 0x1U) == 0);
+    assert(md_proto_encode_u32(&writer, 101U) == 0);
+    assert(md_proto_decode_window_state(bytes, writer.size, &flags, &coverage) != 0);
 
     /* Trailing bytes make the payload malformed and must be rejected. */
+    md_writer_init(&writer, bytes, sizeof(bytes));
+    assert(md_proto_encode_u32(&writer, 0xBU) == 0);
+    assert(md_proto_encode_u32(&writer, 50U) == 0);
     bytes[writer.size++] = 0x00;
-    assert(md_proto_decode_window_state(bytes, writer.size, &flags) != 0);
+    assert(md_proto_decode_window_state(bytes, writer.size, &flags, &coverage) != 0);
 }
 
 int main(void) {

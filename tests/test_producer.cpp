@@ -65,7 +65,7 @@ static md_packet_t receive_opcode(int fd, uint16_t opcode) {
 static void send_packet(int fd, uint16_t opcode, uint32_t serial,
                         const uint8_t* data, size_t size) {
     /* HELLO/WELCOME are sent before version selection; every following mock
-     * broker packet must carry the negotiated v1.1 minor. */
+     * broker packet must carry the current negotiated minor. */
     const uint16_t minor = opcode == MD_OP_WELCOME ? 0U : MIRAGE_DISPLAY_PROTOCOL_MINOR;
     assert(md_codec_send(fd, minor, opcode, 0, serial, data, size, NULL, 0) == 0);
 }
@@ -88,6 +88,8 @@ static void send_config(int fd) {
     md_writer_t writer; md_writer_init(&writer, payload, sizeof(payload));
     assert(md_write_u32(&writer, 1920) == 0);
     assert(md_write_u32(&writer, 1080) == 0);
+    assert(md_write_u32(&writer, 1536) == 0);
+    assert(md_write_u32(&writer, 864) == 0);
     assert(md_write_u32(&writer, 60000) == 0);
     assert(md_write_u32(&writer, 0) == 0);
     assert(md_write_u32(&writer, UINT32_C(0x34325258)) == 0);
@@ -124,6 +126,7 @@ static void send_inputs(int fd) {
     send_packet(fd, MD_OP_PRODUCER_POINTER_AXIS, 9, payload, writer.size);
     md_writer_init(&writer, payload, sizeof(payload));
     assert(md_proto_encode_u32(&writer, 0xAU) == 0);
+    assert(md_proto_encode_u32(&writer, 65U) == 0);
     send_packet(fd, MD_OP_PRODUCER_WINDOW_STATE, 10, payload, writer.size);
 }
 
@@ -154,6 +157,12 @@ static void* broker_main(void* opaque) {
 
     packet = receive_opcode(fd, MD_OP_OFFER_BUFFERS);
     assert(packet.fd_count == 3);
+    md_buffer_pool_t offered_pool{};
+    assert(md_proto_decode_bind_buffers(packet.payload, packet.payload_size, &offered_pool) == 0);
+    /* A render-scale source is intentionally smaller than the output. The
+     * protocol must preserve that pool extent instead of requiring native
+     * output dimensions. */
+    assert(offered_pool.width == 960U && offered_pool.height == 540U);
     broker->saw_offer = true;
     md_packet_close_fds(&packet);
     packet = receive_opcode(fd, MD_OP_PRODUCER_SET_CONFIG);
@@ -161,6 +170,9 @@ static void* broker_main(void* opaque) {
     md_display_config_t producer_config;
     assert(md_proto_decode_config(packet.payload, packet.payload_size, &producer_config) == 0);
     assert(producer_config.clear_color[2] == 0.3f);
+    assert(producer_config.source.width == 960.0f && producer_config.source.height == 540.0f);
+    assert(producer_config.destination.width == 1920.0f &&
+           producer_config.destination.height == 1080.0f);
     broker->saw_config = true;
     md_packet_close_fds(&packet);
     packet = receive_opcode(fd, MD_OP_PRODUCER_FRAME);
@@ -192,6 +204,8 @@ static void on_config(void* opaque, const md_producer_config_t* config) {
     observer_t* const observer = static_cast<observer_t*>(opaque);
     ++observer->configs;
     assert(config->physical_width == 1920);
+    assert(config->logical_width == 1536);
+    assert(config->logical_height == 864);
     assert(config->fourcc == UINT32_C(0x34325258));
 }
 static void on_retire(void* opaque, uint64_t generation) {
@@ -219,10 +233,11 @@ static void on_axis(void* opaque, const md_pointer_axis_t* event) {
     observer_t* const observer = static_cast<observer_t*>(opaque);
     ++observer->axis; assert(event->delta_y == 1.0f);
 }
-static void on_window_state(void* opaque, uint32_t flags) {
+static void on_window_state(void* opaque, uint32_t flags, uint32_t coverage_percent) {
     observer_t* const observer = static_cast<observer_t*>(opaque);
     ++observer->window_states;
     observer->last_window_flags = flags;
+    assert(coverage_percent == 65U);
 }
 
 int main(void) {
@@ -284,14 +299,14 @@ int main(void) {
     md_buffer_pool_t pool{};
     pool.generation = 7;
     pool.buffer_count = 3;
-    pool.width = 1920;
-    pool.height = 1080;
+    pool.width = 960;
+    pool.height = 540;
     pool.fourcc = UINT32_C(0x34325258);
     pool.plane_count = 1;
     for (uint32_t i = 0; i < 3; ++i) {
         pool.planes[i][0].fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
-        pool.planes[i][0].stride = 7680;
-        pool.planes[i][0].size = UINT64_C(8294400);
+        pool.planes[i][0].stride = 3840;
+        pool.planes[i][0].size = UINT64_C(2073600);
         assert(pool.planes[i][0].fd >= 0);
     }
     assert(md_producer_offer_buffers(producer, &pool) == MD_OK);
@@ -299,7 +314,7 @@ int main(void) {
 
     md_display_config_t config = {
         .generation = 1,
-        .source = {.x = 0.0f, .y = 0.0f, .width = 1920.0f, .height = 1080.0f},
+        .source = {.x = 0.0f, .y = 0.0f, .width = 960.0f, .height = 540.0f},
         .destination = {.x = 0.0f, .y = 0.0f, .width = 1920.0f, .height = 1080.0f},
         .transform = MD_TRANSFORM_NORMAL,
         .clear_color = {0.1f, 0.2f, 0.3f, 1.0f},

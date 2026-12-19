@@ -75,7 +75,7 @@ md_display_send_pointer_leave(d, timestamp_us);
 md_display_send_pointer_motion(d, x, y, timestamp_us, modifiers);
 md_display_send_pointer_button(d, x, y, button, state, timestamp_us, modifiers);
 md_display_send_pointer_axis(d, x, y, delta_x, delta_y, source, timestamp_us, modifiers);
-md_display_send_window_state(d, flags);
+md_display_send_window_state(d, flags, coverage_percent);
 ```
 
 坐标使用输出物理像素、左上角原点；时间戳使用单调微秒时钟。KDE 适配器的指针观察必须让 Qt 事件过滤器返回 `false`，这样 Plasma 才能继续接收桌面点击、右键菜单、拖放与滚轮事件。

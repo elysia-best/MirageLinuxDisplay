@@ -346,11 +346,14 @@ struct md_display final : mirage::ClientSession {
         return queue_message(MD_OP_POINTER_AXIS, 0U, payload.data(), writer.size);
     }
 
-    md_result_t send_window_state(const std::uint32_t flags) {
+    md_result_t send_window_state(const std::uint32_t flags,
+                                  const std::uint32_t coverage_percent) {
+        if (coverage_percent > 100U) return MD_ERR_INVALID;
         std::array<std::uint8_t, 8U> payload{};
         md_writer_t writer;
         md_writer_init(&writer, payload.data(), payload.size());
-        if (md_proto_encode_u32(&writer, flags) != 0) {
+        if (md_proto_encode_u32(&writer, flags) != 0 ||
+            md_proto_encode_u32(&writer, coverage_percent) != 0) {
             return MD_ERR_INVALID;
         }
         return queue_message(MD_OP_WINDOW_STATE, 0U, payload.data(), writer.size);
@@ -907,6 +910,8 @@ extern "C" md_result_t md_display_send_pointer_axis(
 }
 
 extern "C" md_result_t md_display_send_window_state(md_display_t* const display,
-                                                     const std::uint32_t flags) {
-    return display == nullptr ? MD_ERR_INVALID : display->send_window_state(flags);
+                                                     const std::uint32_t flags,
+                                                     const std::uint32_t coverage_percent) {
+    return display == nullptr ? MD_ERR_INVALID
+                              : display->send_window_state(flags, coverage_percent);
 }

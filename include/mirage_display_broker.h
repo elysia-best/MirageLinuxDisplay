@@ -27,9 +27,6 @@ typedef struct md_broker_options {
     const char* server_version;
     uint64_t features;
     uint32_t max_routes;
-    /* Output lifecycle callbacks run on the broker dispatch thread. The
-     * md_output_info_t pointer and its strings are borrowed for the callback;
-     * hosts that cross threads must copy every field before queuing work. */
     void (*on_output_added)(void* user_data, const md_output_info_t* output);
     void (*on_output_updated)(void* user_data, const md_output_info_t* output);
     /* stable_id is borrowed only for the callback duration. */
@@ -37,8 +34,10 @@ typedef struct md_broker_options {
     /* Optional host notification for desktop window-state changes received
      * from a display. Invoked on the broker dispatch thread; stable_id is
      * borrowed for the duration of the call, so the host must copy it if it
-     * is kept. The host uses the facts to drive its own playback policy. */
-    void (*on_window_state)(void* user_data, const char* stable_id, uint32_t flags);
+     * is kept. coverage_percent is the desktop coverage percentage in 0..100.
+     * The host uses the facts to drive its own playback policy. */
+    void (*on_window_state)(void* user_data, const char* stable_id, uint32_t flags,
+                            uint32_t coverage_percent);
     /* Borrowed opaque context passed to every host callback; never freed. */
     void* user_data;
 } md_broker_options_t;

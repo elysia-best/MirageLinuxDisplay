@@ -45,6 +45,9 @@ WallpaperItem {
             item.configuredWindowStateFlags = Qt.binding(function() {
                 return windowModel.flags;
             });
+            item.configuredWindowCoveragePercent = Qt.binding(function() {
+                return windowModel.coveragePercent;
+            });
             item.configuredRendererBackend = Qt.binding(function() {
                 return root.configuration.RendererBackend;
             });
@@ -86,8 +89,6 @@ WallpaperItem {
                 value += " recalc=" + windowModel.debugRecomputeCount
                 value += "\nscreen=" + windowModel.debugScreen
                 value += "\nrows=" + windowModel.debugInfo
-                if (item.rendererDiagnostics.length > 0)
-                    value += "\nVulkan capabilities:\n" + item.rendererDiagnostics
                 if (item.lastError.length > 0) value += "\n" + item.lastError
                 return value
             }

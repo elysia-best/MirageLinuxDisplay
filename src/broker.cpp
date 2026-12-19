@@ -106,6 +106,7 @@ struct md_broker_route {
      * it before the producer connects, and the value is replayed when the
      * producer (re)establishes the route. */
     uint32_t window_state{0U};
+    uint32_t window_coverage_percent{0U};
     bool pool_active{false};
     bool retire_pending{false};
     bool unbind_pending{false};
@@ -152,7 +153,8 @@ struct md_broker {
     std::unique_ptr<md_broker_fanout_t> fanouts{};
     /* Host notification hooks (see md_broker_options_t); the broker never
      * owns or frees user_data. */
-    void (*on_window_state)(void* user_data, const char* stable_id, uint32_t flags){nullptr};
+    void (*on_window_state)(void* user_data, const char* stable_id, uint32_t flags,
+                            uint32_t coverage_percent){nullptr};
     void (*on_output_added)(void* user_data, const md_output_info_t* output){nullptr};
     void (*on_output_updated)(void* user_data, const md_output_info_t* output){nullptr};
     void (*on_output_removed)(void* user_data, const char* stable_id){nullptr};
@@ -376,6 +378,8 @@ static int encode_output_config(const md_producer_config_t* config, uint8_t* pay
     md_writer_init(&writer, payload, capacity);
     if (md_write_u32(&writer, config->physical_width) != 0 ||
         md_write_u32(&writer, config->physical_height) != 0 ||
+        md_write_u32(&writer, config->logical_width) != 0 ||
+        md_write_u32(&writer, config->logical_height) != 0 ||
         md_write_u32(&writer, config->refresh_mhz) != 0 ||
         md_write_u32(&writer, static_cast<uint32_t>(config->transform)) != 0 ||
         md_write_u32(&writer, config->fourcc) != 0 ||
@@ -652,6 +656,8 @@ static int send_output_config(md_broker_route_t* route) {
     md_producer_config_t config = {
         .physical_width = route->display->output.physical_width,
         .physical_height = route->display->output.physical_height,
+        .logical_width = route->display->output.logical_width,
+        .logical_height = route->display->output.logical_height,
         .refresh_mhz = route->display->output.refresh_mhz,
         .transform = route->display->output.transform,
         .fourcc = route->selected_format.fourcc,
@@ -693,7 +699,8 @@ static int send_output_config(md_broker_route_t* route) {
         uint8_t state_payload[8];
         md_writer_t state_writer;
         md_writer_init(&state_writer, state_payload, sizeof(state_payload));
-        if (md_proto_encode_u32(&state_writer, route->window_state) == 0) {
+        if (md_proto_encode_u32(&state_writer, route->window_state) == 0 &&
+            md_proto_encode_u32(&state_writer, route->window_coverage_percent) == 0) {
             rc = queue_peer(producer, MD_OP_PRODUCER_WINDOW_STATE, 0, state_payload,
                             state_writer.size, nullptr, 0U);
         }
@@ -972,19 +979,23 @@ static int handle_display_packet(md_broker_t* broker, md_broker_peer_t* peer,
     case MD_OP_WINDOW_STATE: {
         if (route == nullptr || packet->fd_count != 0) return MD_ERR_STATE;
         uint32_t flags = 0U;
-        if (md_proto_decode_window_state(packet->payload, packet->payload_size, &flags) != 0) {
+        uint32_t coverage_percent = 0U;
+        if (md_proto_decode_window_state(packet->payload, packet->payload_size,
+                                         &flags, &coverage_percent) != 0) {
             return MD_ERR_PROTOCOL;
         }
-        /* Cache the latest flags and forward to the bound producer. Unlike a
-         * pointer event, window state is a persistent fact: when no producer
-         * is ready yet the value is kept and replayed by send_output_config
-         * once the producer (re)connects. */
+        /* Cache the latest flags and coverage and forward to the bound
+         * producer. Unlike a pointer event, window state is a persistent fact:
+         * when no producer is ready yet the values are kept and replayed by
+         * send_output_config once the producer (re)connects. */
         route->window_state = flags;
+        route->window_coverage_percent = coverage_percent;
         /* Notify the embedding host (MirageQt) so it can apply its own
          * playback policy; the callback runs on this dispatch thread and the
          * stable id is only borrowed for the call. */
         if (broker->on_window_state != nullptr) {
-            broker->on_window_state(broker->user_data, route->stable_id.c_str(), flags);
+            broker->on_window_state(broker->user_data, route->stable_id.c_str(),
+                                    flags, coverage_percent);
         }
         if (route->producer != nullptr && route->producer->ready) {
             return queue_peer(route->producer, MD_OP_PRODUCER_WINDOW_STATE, packet->flags,

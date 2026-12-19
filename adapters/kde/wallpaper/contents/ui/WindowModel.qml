@@ -39,6 +39,7 @@ Item {
     // space with the TaskManager Geometry role.
     property var screenGeometry
     readonly property int flags: stateFlags
+    readonly property int coveragePercent: windowCoveragePercent
     readonly property int taskCount: tasks.count
     // Diagnostics for the ShowDiagnostics overlay: the per-row decision inputs
     // (W=IsWindow, A=IsActive, act=on current activity, hit=geometry reaches
@@ -51,6 +52,7 @@ Item {
           + " " + root.screenGeometry.width.toFixed(0) + "x" + root.screenGeometry.height.toFixed(0)
         : "null"
     property int stateFlags: 0
+    property int windowCoveragePercent: 0
 
     TaskManager.ActivityInfo { id: activityInfo }
     TaskManager.VirtualDesktopInfo { id: desktopInfo }
@@ -125,15 +127,21 @@ Item {
     function recompute() {
         ++debugRecomputeCount;
         let next = 0;
+        let maxCoverage = 0;
         const activity = activityInfo.currentActivity;
         const parts = [];
         let fullscreenSeen = false;
+        const screenArea = root.screenGeometry && root.screenGeometry.width > 0
+            && root.screenGeometry.height > 0
+            ? root.screenGeometry.width * root.screenGeometry.height
+            : 0;
         for (let i = 0; i < tasks.count; ++i) {
             const index = tasks.makeModelIndex(i);
             const isWindow = role(index, TaskManager.AbstractTasksModel.IsWindow);
             const isActive = role(index, TaskManager.AbstractTasksModel.IsActive);
             const isFullScreen = role(index, TaskManager.AbstractTasksModel.IsFullScreen);
             const isMaximized = role(index, TaskManager.AbstractTasksModel.IsMaximized);
+            const isMinimized = role(index, TaskManager.AbstractTasksModel.IsMinimized);
             const geometry = role(index, TaskManager.AbstractTasksModel.Geometry);
             const acts = role(index, TaskManager.AbstractTasksModel.Activities);
             const onActivity = !acts || !acts.length || acts.indexOf(activity) !== -1;
@@ -150,6 +158,16 @@ Item {
                     : "null"));
             if (isWindow !== true || !onActivity || !hits)
                 continue;
+            if (isMinimized !== true && screenArea > 0 && geometry) {
+                const ix = Math.max(0, Math.min(geometry.x + geometry.width,
+                                                root.screenGeometry.x + root.screenGeometry.width)
+                                          - Math.max(geometry.x, root.screenGeometry.x));
+                const iy = Math.max(0, Math.min(geometry.y + geometry.height,
+                                                root.screenGeometry.y + root.screenGeometry.height)
+                                          - Math.max(geometry.y, root.screenGeometry.y));
+                const ratio = (ix * iy) / screenArea;
+                if (ratio > maxCoverage) maxCoverage = ratio;
+            }
             if (isActive === true) {
                 next |= 1;
                 next |= 2;
@@ -162,15 +180,17 @@ Item {
             // 应触发全屏位。
             const fullscreenCovering = isFullScreen === true || isMaximized === true
                 || isFullscreenGeometry(geometry, root.screenGeometry);
-            if (fullscreenCovering
-                && role(index, TaskManager.AbstractTasksModel.IsMinimized) !== true) {
+            if (fullscreenCovering && isMinimized !== true) {
                 fullscreenSeen = true;
             }
         }
-        if (fullscreenSeen)
+        if (fullscreenSeen) {
             next |= 8;
+            maxCoverage = 1.0;
+        }
         debugInfo = parts.join("  ");
         stateFlags = next;
+        windowCoveragePercent = Math.max(0, Math.min(100, Math.round(maxCoverage * 100)));
     }
 
     Component.onCompleted: recompute()

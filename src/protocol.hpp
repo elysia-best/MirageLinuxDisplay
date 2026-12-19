@@ -179,6 +179,7 @@ std::int32_t md_proto_decode_pointer_button(const std::uint8_t* data, std::size_
 std::int32_t md_proto_decode_pointer_axis(const std::uint8_t* data, std::size_t size,
                                           md_pointer_axis_t* event);
 std::int32_t md_proto_decode_window_state(const std::uint8_t* data, std::size_t size,
-                                          std::uint32_t* flags);
+                                          std::uint32_t* flags,
+                                          std::uint32_t* coverage_percent);
 
 #endif

@@ -325,8 +325,7 @@ std::int32_t md_proto_encode_hello(md_writer_t* const writer, const std::uint32_
     }
     std::int32_t result = md_write_u32(writer, role);
     if (result != 0) return result;
-    /* v1.2 target-GPU binding and logical desktop coordinates are mandatory.
-     * Do not
+    /* v1.1 target-GPU binding is mandatory for project endpoints. Do not
      * negotiate v1.0, whose OUTPUT_CONFIG has no consumer GPU identity. */
     result = md_write_u16(writer, 0U);
     if (result != 0) return result;
@@ -850,6 +849,8 @@ std::int32_t md_proto_decode_output_config(const std::uint8_t* const data,
     std::uint32_t transform = 0U;
     std::int32_t result = md_read_u32(&reader, &config->physical_width);
     if (result == 0) result = md_read_u32(&reader, &config->physical_height);
+    if (result == 0) result = md_read_u32(&reader, &config->logical_width);
+    if (result == 0) result = md_read_u32(&reader, &config->logical_height);
     if (result == 0) result = md_read_u32(&reader, &config->refresh_mhz);
     if (result == 0) result = md_read_u32(&reader, &transform);
     if (result == 0) result = md_read_u32(&reader, &config->fourcc);
@@ -863,6 +864,7 @@ std::int32_t md_proto_decode_output_config(const std::uint8_t* const data,
     if (result == 0) result = md_read_bytes(&reader, config->target_driver_uuid,
                                             sizeof(config->target_driver_uuid));
     if (result != 0 || config->physical_width == 0U || config->physical_height == 0U ||
+        config->logical_width == 0U || config->logical_height == 0U ||
         transform > MD_TRANSFORM_FLIPPED_270 || config->plane_count == 0U ||
         config->plane_count > MIRAGE_DISPLAY_MAX_PLANES ||
         (config->target_gpu_flags & MD_TARGET_GPU_RENDER_NODE_VALID) == 0U ||
@@ -975,14 +977,19 @@ std::int32_t md_proto_decode_pointer_axis(const std::uint8_t* const data,
 
 std::int32_t md_proto_decode_window_state(const std::uint8_t* const data,
                                           const std::size_t size,
-                                          std::uint32_t* const flags) {
-    if (flags == nullptr) {
+                                          std::uint32_t* const flags,
+                                          std::uint32_t* const coverage_percent) {
+    if (flags == nullptr || coverage_percent == nullptr) {
         return -EINVAL;
     }
     md_reader_t reader;
     md_reader_init(&reader, data, size);
     std::int32_t result = md_read_u32(&reader, flags);
-    // The WINDOW_STATE payload is exactly one u32; md_reader_finish rejects
-    // trailing bytes so a malformed longer payload cannot be silently accepted.
-    return result == 0 ? md_reader_finish(&reader) : result;
+    if (result == 0) result = md_read_u32(&reader, coverage_percent);
+    if (result != 0 || *coverage_percent > 100U) {
+        return result != 0 ? result : -EPROTO;
+    }
+    // The WINDOW_STATE payload is exactly two u32 values (flags,
+    // coverage_percent); md_reader_finish rejects trailing bytes.
+    return md_reader_finish(&reader);
 }

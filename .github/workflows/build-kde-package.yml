@@ -1,0 +1,113 @@
+name: Build KDE wallpaper package
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+    branches: [master]
+    paths:
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+      - 'include/**'
+      - 'src/**'
+      - 'gpu/**'
+      - 'adapters/kde/**'
+      - '.github/workflows/build-kde-package.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kde-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: AlmaLinux 9
+    runs-on: ubuntu-24.04
+    container:
+      image: almalinux:9
+
+    steps:
+      - name: Install git
+        shell: bash
+        run: |
+          set -euo pipefail
+          dnf -y install git
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install AlmaLinux 9 build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          dnf -y install dnf-plugins-core epel-release
+          dnf config-manager --set-enabled crb
+          dnf -y install \
+            gcc gcc-c++ cmake ninja-build pkgconf-pkg-config \
+            libdrm-devel libglvnd-devel mesa-libEGL-devel \
+            vulkan-headers vulkan-loader-devel \
+            qt6-qtbase-devel qt6-qtdeclarative-devel
+          qmake6 -query QT_VERSION
+
+      - name: Configure and build mirage-wallpaper-package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-kde-package -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMIRAGE_DISPLAY_PLUGIN_QML=ON \
+            -DMIRAGE_DISPLAY_WITH_EGL=ON \
+            -DMIRAGE_DISPLAY_WITH_VULKAN=ON \
+            -DMIRAGE_DISPLAY_QML_URI=Mirage.DisplayEmbed \
+            -DMIRAGE_DISPLAY_BUILD_TESTS=OFF \
+            -DMIRAGE_DISPLAY_BUILD_EXAMPLES=OFF
+          cmake --build build-kde-package --target mirage-wallpaper-package --parallel "$(nproc)"
+
+      - name: Stage package and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp -v build-kde-package/adapters/kde/mirage-wallpaper-*.zip dist/
+          (
+            cd dist
+            sha256sum mirage-wallpaper-*.zip > mirage-wallpaper-sha256sums.txt
+            cat mirage-wallpaper-sha256sums.txt
+          )
+
+      - name: Upload wallpaper package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mirage-wallpaper-kde-almalinux9-x86_64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish to GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download wallpaper package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mirage-wallpaper-kde-almalinux9-x86_64
+          path: dist
+
+      - name: Upload assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/mirage-wallpaper-*.zip
+            dist/mirage-wallpaper-sha256sums.txt
+          generate_release_notes: true

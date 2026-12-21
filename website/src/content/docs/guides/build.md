@@ -44,11 +44,11 @@ cmake -S . -B build-kde-package -G Ninja \
 cmake --build build-kde-package --target mirage-wallpaper-package
 ```
 
-生成 `build-kde-package/adapters/kde/mirage-wallpaper-0.2.0.zip` 后，用 KDE 包管理器安装到当前用户：
+生成 `build-kde-package/adapters/kde/mirage-wallpaper-0.3.0.zip` 后，用 KDE 包管理器安装到当前用户：
 
 ```sh
 kpackagetool6 -t Plasma/Wallpaper \
-  -i build-kde-package/adapters/kde/mirage-wallpaper-0.2.0.zip
+  -i build-kde-package/adapters/kde/mirage-wallpaper-0.3.0.zip
 ```
 
 :::caution[两种 ZIP 的区别]
@@ -76,4 +76,4 @@ pnpm build      # 产出静态站点到 website/dist/
 pnpm check      # astro check 类型与内容检查
 ```
 
-`astro.config.mjs` 中的 `SITE` / `BASE` 默认指向 GitHub Pages 项目站点 `https://elysia-best.github.io/MirageLinuxDisplay/`，可以用环境变量覆盖。推送 `website/**` 到 `master` 时，[部署 workflow](/reference/troubleshooting/) 会自动构建并发布。
+`astro.config.mjs` 中的 `SITE` / `BASE` 默认指向 GitHub Pages 项目站点 `https://elysia-best.github.io/MirageLinuxDisplay/`，可以用环境变量覆盖。推送 `website/**` 到 `master` 时，`.github/workflows/deploy-docs.yml` 会自动构建并发布。

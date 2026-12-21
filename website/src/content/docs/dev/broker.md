@@ -11,7 +11,7 @@ broker 是嵌入式路由核心，运行在 MirageQt 内，独立于 X11 与 Way
 md_broker_options_t options = {
     .socket_path = "/run/user/1000/mirage-wallpaper/display-v1.sock",
     .server_name = "mirage",
-    .server_version = "0.2.0",
+    .server_version = "0.3.0",
     .features = MD_FEATURE_EXPLICIT_SYNC | MD_FEATURE_DRM_MODIFIERS | ...,
     .max_routes = 128,
 };

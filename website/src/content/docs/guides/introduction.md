@@ -1,9 +1,9 @@
 ---
 title: MirageLinuxDisplay 是什么
-description: 认识 MirageLinuxDisplay —— 为 MirageWallpaper 打造的 Linux 桌面环境显示集成层。
+description: MirageLinuxDisplay 的定位、能力边界与当前实现状态。
 ---
 
-MirageLinuxDisplay 是 [MirageWallpaper](https://github.com/laobamac/MirageWallpaper) 在 Linux 桌面上的**显示集成层**。它定义了 `mirage-display-v1` Unix 域套接字协议，并提供稳定的 C ABI 消费库、生产库与路由核心；KDE Plasma 等桌面环境通过这些库接收 MirageWallpaper 渲染出的 DMA-BUF 帧，再把桌面输入回传给渲染器。
+MirageLinuxDisplay 是 [MirageWallpaper](https://github.com/laobamac/MirageWallpaper) 在 Linux 桌面上的**显示集成层**。它定义了 `mirage-display-v1`（当前为 `v1.4`）Unix 域套接字协议，并提供 C ABI 的消费库、生产库与路由核心；KDE Plasma 等桌面环境通过这些库接收 DMA-BUF 帧，并把指针事件和窗口遮挡状态回传给渲染端。
 
 MirageWallpaper 的 Linux 版本不再"直接占有 X11 桌面"，而是改用**协议驱动的离屏渲染**：渲染器导出 DMA-BUF 帧，桌面环境集成负责在 DE 自有的壁纸表面上显示，并把指针输入回传给渲染器。
 

@@ -1,11 +1,11 @@
 ---
 title: ABI 与版本兼容
-description: 0.2.0 ABI 约定：定宽类型、八字节布局、跨语言边界与协议稳定性。
+description: 0.3.0 ABI 与协议版本约定：定宽类型、八字节布局、跨语言边界与兼容性。
 ---
 
 核心实现使用 C++20，但 `include/` 只导出 C11 与 C++ 都能用的 C ABI。0.2.0 把跨语言的 FD、超时与状态计数统一为定宽类型，布尔结果使用 `uint8_t`，并为公开 DTO 固定了八字节布局；使用 0.1.x 的下游必须重新编译。
 
-线上 `mirage-display-v1` 协议、报文语义、FD 所有权和回调顺序保持不变。
+线上协议当前为 `mirage-display-v1.4`。0.3.0 将 `WINDOW_STATE` 扩展为 `{ flags, coverage_percent }`，broker 不兼容旧次版本，升级后需同时更新 MirageQt 与桌面端插件。
 
 ## 约定
 

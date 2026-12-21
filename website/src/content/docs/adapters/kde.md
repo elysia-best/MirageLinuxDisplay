@@ -43,7 +43,7 @@ cmake --build build-kde-package --target mirage-wallpaper-package
 
 ```sh
 kpackagetool6 -t Plasma/Wallpaper \
-  -i build-kde-package/adapters/kde/mirage-wallpaper-0.2.0.zip
+  -i build-kde-package/adapters/kde/mirage-wallpaper-0.3.0.zip
 ```
 
 卸载：

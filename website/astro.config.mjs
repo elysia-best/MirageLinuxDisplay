@@ -19,8 +19,8 @@ export default defineConfig({
     starlight({
       title: 'MirageLinuxDisplay',
       description:
-        '为 MirageWallpaper 打造的 Linux 桌面环境显示集成层：mirage-display-v1 协议、C ABI 消费/生产库与路由核心。',
-      tagline: '把 MirageWallpaper 的帧呈现在每一块 Linux 桌面上',
+        'MirageWallpaper 的 Linux 桌面显示集成层：mirage-display-v1.4 协议、C ABI 消费/生产库与路由核心。',
+      tagline: 'MirageWallpaper 的 Linux 桌面显示集成层',
       logo: {
         light: './src/assets/logo.svg',
         dark: './src/assets/logo.svg',

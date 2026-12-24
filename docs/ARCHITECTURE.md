@@ -53,6 +53,7 @@ broker 拷贝。一个 broker 提供稳定的发现、多输出路由，以及�
 | `gpu/egl` | `EGL_EXT_image_dma_buf_import` 导入与原生 fence 同步 |
 | `gpu/vulkan` | 外部内存 FD 导入、DRM 修饰符枚举、relay/blit 回退与导出 |
 | `adapters/kde` | Plasma 6 壁纸插件：Qt Quick 显示项（OpenGL/EGL、Vulkan） |
+| `adapters/wayland` | 通用 Wayland layer-shell CLI：EGL/GLES2 背景层显示与可选指针位置回传 |
 | `examples` | headless 消费者与 mock broker，用于协议仿真与调试 |
 | `tests` | 编解码、协议、会话、路由、生产者、同步与 GPU 单元测试 |
 
@@ -99,11 +100,11 @@ broker 拷贝。一个 broker 提供稳定的发现、多输出路由，以及�
   PRIME 双显卡和部分专有驱动只允许通过非显存类型导入 DMA-BUF，没有这层回退
   就无法在这些环境上正常播放
 - KDE Plasma 适配器（OpenGL/EGL 与 Vulkan 双后端，X11/Wayland 通用）
+- 通用 Wayland layer-shell 适配器（`mirage-wayland-layer-shell`，EGL/GLES2）
 
 规划中（仓库内尚无实现）：
 
 - GNOME Shell 扩展 + 原生纹理导入助手
-- layer-shell 通用消费者（wlroots 优先，其次 Hyprland/Niri）
 - MirageWallpaper 直接 X11 所有权的移除（依赖上游渲染器接入）
 
 ## 验证矩阵
@@ -115,5 +116,6 @@ broker 拷贝。一个 broker 提供稳定的发现、多输出路由，以及�
 GPU：Intel/AMD/NVIDIA 驱动、同卡与 PRIME 跨卡、线性与修饰符布局、1x/
 分数/混合缩放、尺寸变化、旋转、热插拔与挂起恢复。
 
-桌面环境：Plasma Wayland 与 Plasma X11 全链路；GNOME 与 layer-shell 按
+桌面环境：Plasma Wayland 与 Plasma X11 全链路；layer-shell 在提供
+`zwlr_layer_shell_v1` 的 wlroots / Hyprland / Niri 合成器上验证；GNOME 按
 规划推进。

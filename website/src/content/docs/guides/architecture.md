@@ -80,11 +80,11 @@ broker 只转发协议报文与文件描述符。像素数据留在 GPU 显存�
 - 消费端与生产端库（含延迟解绑、指针/窗口状态）
 - EGL 导入与原生 fence 同步；Vulkan 多平面导入、relay/blit 回退与导出
 - KDE Plasma 适配器（OpenGL/EGL 与 Vulkan 双后端，X11/Wayland 通用）
+- 通用 Wayland layer-shell 适配器（`mirage-wayland-layer-shell`，EGL/GLES2）
 
 规划中（仓库内尚无实现）：
 
 - GNOME Shell 扩展 + 原生纹理导入助手
-- layer-shell 通用消费者（优先 wlroots，其次 Hyprland/Niri）
 - 移除 MirageWallpaper 对直接 X11 的所有权（依赖上游渲染器接入）
 
 ## 相关

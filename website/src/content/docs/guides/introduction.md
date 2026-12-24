@@ -25,8 +25,9 @@ X11 与 Wayland 会话都受支持，但两种会话都通过桌面环境自有�
 - **生产库**（`mirage_display_producer.h`）：负责渲染端会话、缓冲出借、帧提交与同步对象管理。
 - **GPU 助手**：EGL（`EGL_EXT_image_dma_buf_import`）与 Vulkan（external memory FD / DRM 修饰符）导入、同设备 relay/blit 回退，以及 DRM syncobj 扇出与释放。
 - **KDE Plasma 适配器**：Qt Quick 显示项 + Plasma 壁纸包，提供 OpenGL/EGL 与 Vulkan 双后端，支持多显示器、旋转、缩放、指针转发与窗口状态。
+- **Wayland layer-shell 适配器**：独立 `mirage-wayland-layer-shell` CLI，在 `zwlr_layer_shell_v1` 合成器上以 EGL/GLES2 显示背景层，并可选回传指针位置。
 
-尚未实现的部分（GNOME Shell 适配器、layer-shell 通用消费者）见[规划中的适配器](/adapters/planned/)。
+尚未实现的 GNOME Shell 适配器见[规划中的适配器](/adapters/planned/)。
 
 :::note[项目仍处于早期阶段]
 MirageLinuxDisplay 正在持续开发。遇到问题欢迎提交 [GitHub Issue](https://github.com/elysia-best/MirageLinuxDisplay/issues/new/choose)，并说明系统版本、复现步骤、预期结果与实际现象。

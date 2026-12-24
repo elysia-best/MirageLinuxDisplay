@@ -47,7 +47,7 @@ MirageLinuxDisplay 定义了基于 `AF_UNIX` 域套接字（`unix-seqpacket`）�
 | --- | --- | --- | --- |
 | [KDE Plasma 6](adapters/kde/README.md) | X11 / Wayland | ✅ 已实现 | Qt Quick 显示项 + 自包含壁纸包，支持 OpenGL/EGL 与 Vulkan 双后端、多屏、缩放旋转、指针转发和窗口状态检测 |
 | GNOME Shell | X11 / Wayland | 规划中 | 仓库内尚无实现 |
-| layer-shell | Wayland | 规划中 | 面向 wlroots / Hyprland / Niri，仓库内尚无实现 |
+| [layer-shell](adapters/wayland/README.md) | Wayland | ✅ 已实现 | 独立 `mirage-wayland-layer-shell` CLI，面向 wlroots / Hyprland / Niri，EGL/GLES2 背景层显示与可选指针位置回传 |
 
 ## 本项目不负责的部分
 
@@ -124,6 +124,7 @@ protocol/        mirage-display-v1 协议 XML
 src/             核心库（编解码、协议、broker、consumer、producer、同步）
 gpu/             EGL / Vulkan DMA-BUF 工具
 adapters/kde/    KDE Plasma 6 适配器（QML 插件 + 壁纸包）
+adapters/wayland/ 通用 Wayland layer-shell 适配器（独立 CLI）
 examples/        headless consumer 和 mock broker 示例
 tests/           单元测试
 docs/            架构、协议与适配器文档
@@ -136,6 +137,7 @@ website/         文档网站（Astro + Starlight）
 - [协议说明](docs/protocol.md)
 - [适配器职责与边界](docs/adapters.md)
 - [KDE 适配器详情与 Vulkan 配置](adapters/kde/README.md)
+- [Wayland layer-shell 适配器](adapters/wayland/README.md)
 
 项目处于早期阶段，反馈问题请提交 [Issue](https://github.com/elysia-best/MirageLinuxDisplay/issues/new/choose)，附上发行版、会话类型（X11/Wayland）、复现步骤和日志。
 

@@ -72,5 +72,6 @@ kpackagetool6 -t Plasma/Wallpaper -r org.mirage.wallpaper
 ## 相关
 
 - [适配器边界](/adapters/boundary/)
+- [Wayland layer-shell 适配器](/adapters/wayland/)
 - [规划中的适配器](/adapters/planned/)
 - [GPU 助手](/dev/gpu/)

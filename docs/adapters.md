@@ -65,7 +65,12 @@ Shell 自有的背景 actor，在观察舞台事件时返回
 
 仅当合成器没有桌面壳层壁纸 API 时，才允许通用适配器。Wayland
 layer-shell 是首选回退；合成器自有 API 若能提供更好的输出标识、输入
-观察或壁纸生命周期语义，则优先于 layer-shell。仓库中尚无该实现。
+观察或壁纸生命周期语义，则优先于 layer-shell。
+
+仓库提供独立的 [`mirage-wayland-layer-shell`](../adapters/wayland/README.md)
+命令行程序：它直接连接合成器，在每个输出创建 `background` 层表面，用
+EGL/GLES2 导入并显示 DMA-BUF 帧；`--pointer-position` 通过
+`ext-image-copy-capture` 回传指针位置，不实现按钮、滚轮或拖动。
 
 刻意不提供通用 X11 回退：X11 支持由桌面环境适配器承担，因为只有 DE 能
 可靠维持桌面堆叠、活动、虚拟桌面、壳层输入与重启行为。

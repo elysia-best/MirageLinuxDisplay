@@ -30,7 +30,7 @@ ctest --test-dir build --output-on-failure
 
 GPU：Intel/AMD/NVIDIA 驱动、同卡与 PRIME 跨卡、线性与修饰符布局、1x/分数/混合缩放、尺寸变化、旋转、热插拔与挂起恢复。
 
-桌面环境：Plasma Wayland 与 Plasma X11 全链路；GNOME 与 layer-shell 按[规划](/adapters/planned/)推进。
+桌面环境：Plasma Wayland 与 Plasma X11 全链路；layer-shell 在提供 `zwlr_layer_shell_v1` 的合成器上验证；GNOME 按[规划](/adapters/planned/)推进。
 
 ## 相关
 

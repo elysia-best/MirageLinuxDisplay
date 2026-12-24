@@ -17,7 +17,7 @@ X11 支持由桌面环境适配器承担。只有 DE 才能可靠维持桌面堆
 
 ## 支持哪些桌面环境？
 
-KDE Plasma 6 已实现（X11 与 Wayland 通用）。GNOME Shell 与 layer-shell 通用消费者正在规划中，见[规划中的适配器](/adapters/planned/)。
+KDE Plasma 6 已实现（X11 与 Wayland 通用），并提供 `zwlr_layer_shell_v1` 合成器使用的通用 `mirage-wayland-layer-shell`。GNOME Shell 适配器正在规划中，见[规划中的适配器](/adapters/planned/)。
 
 ## 我可以自己写一个消费者吗？
 

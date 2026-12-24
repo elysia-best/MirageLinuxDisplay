@@ -36,5 +36,6 @@ MirageWallpaper 渲染器
 ## 相关
 
 - [KDE Plasma 适配器](/adapters/kde/)
+- [Wayland layer-shell 适配器](/adapters/wayland/)
 - [规划中的适配器](/adapters/planned/)
 - [架构总览](/guides/architecture/)

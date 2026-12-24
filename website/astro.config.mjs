@@ -82,6 +82,7 @@ export default defineConfig({
           items: [
             { slug: 'adapters/boundary' },
             { slug: 'adapters/kde' },
+            { slug: 'adapters/wayland' },
             { slug: 'adapters/planned' },
           ],
         },
